@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#101820">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stretch Timer">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%23101820'/><path d='M50 15a35 35 0 1 1-24.7 10.3' fill='none' stroke='%234ade80' stroke-width='8' stroke-linecap='round'/><circle cx='50' cy='50' r='8' fill='%234ade80'/></svg>">
+<title>Stretch Timer</title>
+<style>
+  :root {
+    --bg: #101820;
+    --panel: #1b242e;
+    --panel-2: #232f3b;
+    --text: #f2f5f7;
+    --muted: #8b98a5;
+    --hold: #4ade80;
+    --rest: #38bdf8;
+    --ready: #fbbf24;
+    --done: #a78bfa;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100dvh;
+    padding: max(env(safe-area-inset-top), 12px) 16px max(env(safe-area-inset-bottom), 16px);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  .app { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  header { text-align: center; padding-top: 4px; }
+  header h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---- Timer display ---- */
+  .timer-card {
+    background: var(--panel);
+    border-radius: 24px;
+    padding: 18px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .ring-wrap { position: relative; width: min(64vw, 260px); height: min(64vw, 260px); }
+  .ring-wrap svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--panel-2); stroke-width: 7; }
+  .ring-fg {
+    fill: none;
+    stroke: var(--hold);
+    stroke-width: 7;
+    stroke-linecap: round;
+    transition: stroke 0.3s, stroke-dashoffset 0.1s linear;
+  }
+  .ring-center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
+  }
+  #phaseLabel {
+    font-size: 0.95rem; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--hold); transition: color 0.3s;
+  }
+  #timeLeft { font-size: 4.2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  #setInfo { font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+
+  /* ---- Controls ---- */
+  .controls { display: flex; gap: 10px; }
+  button { font-family: inherit; border: none; cursor: pointer; }
+  .btn-main {
+    flex: 1; padding: 16px; border-radius: 16px;
+    font-size: 1.15rem; font-weight: 800; letter-spacing: 0.04em;
+    background: var(--hold); color: #06220f;
+    transition: filter 0.15s, background 0.3s;
+  }
+  .btn-main:active { filter: brightness(0.85); }
+  .btn-main.running { background: var(--ready); color: #331f00; }
+  .btn-reset {
+    padding: 16px 20px; border-radius: 16px;
+    font-size: 1.05rem; font-weight: 700;
+    background: var(--panel-2); color: var(--muted);
+  }
+  .btn-reset:active { filter: brightness(1.3); }
+
+  /* ---- Settings ---- */
+  .settings { display: flex; flex-direction: column; gap: 10px; }
+  .setting {
+    background: var(--panel);
+    border-radius: 18px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .setting .label { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .setting .label .name { font-weight: 700; font-size: 0.95rem; }
+  .setting .label .sub { font-size: 0.72rem; color: var(--muted); }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: var(--panel-2); color: var(--text);
+    font-size: 1.5rem; font-weight: 700; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stepper button:active { filter: brightness(1.4); }
+  .stepper input {
+    width: 58px; height: 44px; border: none; border-radius: 12px;
+    background: var(--bg); color: var(--text);
+    font-size: 1.25rem; font-weight: 800; text-align: center;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield; appearance: textfield;
+  }
+  .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .stepper input:focus { outline: 2px solid var(--hold); }
+  .accent-hold .name { color: var(--hold); }
+  .accent-rest .name { color: var(--rest); }
+
+  /* toggle for loop forever */
+  .toggle-row { display: flex; align-items: center; gap: 10px; }
+  .switch { position: relative; width: 52px; height: 30px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 2; }
+  .switch .track {
+    position: absolute; inset: 0; border-radius: 999px; background: var(--panel-2); transition: background 0.2s;
+  }
+  .switch .thumb {
+    position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+    background: var(--muted); transition: transform 0.2s, background 0.2s;
+  }
+  .switch input:checked ~ .track { background: #2f4f3a; }
+  .switch input:checked ~ .thumb { transform: translateX(22px); background: var(--hold); }
+
+  .sound-row { justify-content: flex-start; }
+  footer { text-align: center; font-size: 0.7rem; color: var(--muted); padding-top: 4px; opacity: 0.7; }
+
+  /* phase colors applied via body class */
+  body.phase-rest .ring-fg { stroke: var(--rest); }
+  body.phase-rest #phaseLabel { color: var(--rest); }
+  body.phase-ready .ring-fg { stroke: var(--ready); }
+  body.phase-ready #phaseLabel { color: var(--ready); }
+  body.phase-done .ring-fg { stroke: var(--done); }
+  body.phase-done #phaseLabel { color: var(--done); }
+
+  body.compact .settings { display: none; }
+  @media (min-height: 700px) { body.compact .settings { display: flex; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>Stretch Timer</h1></header>
+
+  <div class="timer-card">
+    <div class="ring-wrap">
+      <svg viewBox="0 0 100 100">
+        <circle class="ring-bg" cx="50" cy="50" r="45"></circle>
+        <circle class="ring-fg" id="ringFg" cx="50" cy="50" r="45"
+                stroke-dasharray="282.74" stroke-dashoffset="0"></circle>
+      </svg>
+      <div class="ring-center">
+        <div id="phaseLabel">Ready</div>
+        <div id="timeLeft">30</div>
+        <div id="setInfo">Set 1 of 3</div>
+      </div>
+    </div>
+    <div class="controls" style="width:100%">
+      <button class="btn-main" id="btnMain">START</button>
+      <button class="btn-reset" id="btnReset">Reset</button>
+    </div>
+  </div>
+
+  <div class="settings" id="settingsPanel">
+    <div class="setting accent-hold">
+      <div class="label"><span class="name">Hold</span><span class="sub">seconds per stretch</span></div>
+      <div class="stepper">
+        <button data-target="hold" data-delta="-5">−</button>
+        <input type="number" id="inpHold" inputmode="numeric" min="1" max="999" value="30">
+        <button data-target="hold" data-delta="5">+</button>
+      </div>
+    </div>
+    <div class="setting accent-rest">
+      <div class="label"><span class="name">Rest</span><span class="sub">seconds between stretches</span></div>
+      <div class="stepper">
+        <button data-target="rest" data-delta="-5">−</button>
+        <input type="number" id="inpRest" inputmode="numeric" min="0" max="999" value="10">
+        <button data-target="rest" data-delta="5">+</button>
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span class="name">Sets</span><span class="sub">number of repeats</span></div>
+      <div class="stepper">
+        <button data-target="sets" data-delta="-1">−</button>
+        <input type="number" id="inpSets" inputmode="numeric" min="1" max="99" value="3">
+        <button data-target="sets" data-delta="1">+</button>
+      </div>
+    </div>
+    <div class="setting">
+      <div class="label"><span class="name">Loop forever</span><span class="sub">ignore set count, repeat until stopped</span></div>
+      <label class="switch">
+        <input type="checkbox" id="chkLoop">
+        <span class="track"></span><span class="thumb"></span>
+      </label>
+    </div>
+    <div class="setting">
+      <div class="label"><span class="name">Sound</span><span class="sub">beeps for countdown &amp; phase changes</span></div>
+      <label class="switch">
+        <input type="checkbox" id="chkSound" checked>
+        <span class="track"></span><span class="thumb"></span>
+      </label>
+    </div>
+  </div>
+
+  <footer>Screen stays awake while the timer runs</footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Settings (persisted) ----------
+  const els = {
+    hold: document.getElementById("inpHold"),
+    rest: document.getElementById("inpRest"),
+    sets: document.getElementById("inpSets"),
+    loop: document.getElementById("chkLoop"),
+    sound: document.getElementById("chkSound"),
+    phaseLabel: document.getElementById("phaseLabel"),
+    timeLeft: document.getElementById("timeLeft"),
+    setInfo: document.getElementById("setInfo"),
+    ringFg: document.getElementById("ringFg"),
+    btnMain: document.getElementById("btnMain"),
+    btnReset: document.getElementById("btnReset"),
+  };
+  const RING_LEN = 282.74; // 2 * PI * 45
+
+  const defaults = { hold: 30, rest: 10, sets: 3, loop: false, sound: true };
+  let settings = { ...defaults };
+  try {
+    const saved = JSON.parse(localStorage.getItem("stretchTimerSettings") || "{}");
+    settings = { ...defaults, ...saved };
+  } catch (_) {}
+
+  function clampInt(v, min, max, fallback) {
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function saveSettings() {
+    localStorage.setItem("stretchTimerSettings", JSON.stringify(settings));
+  }
+
+  function syncInputs() {
+    els.hold.value = settings.hold;
+    els.rest.value = settings.rest;
+    els.sets.value = settings.sets;
+    els.loop.checked = settings.loop;
+    els.sound.checked = settings.sound;
+  }
+  syncInputs();
+
+  function readInputs() {
+    settings.hold = clampInt(els.hold.value, 1, 999, defaults.hold);
+    settings.rest = clampInt(els.rest.value, 0, 999, defaults.rest);
+    settings.sets = clampInt(els.sets.value, 1, 99, defaults.sets);
+    settings.loop = els.loop.checked;
+    settings.sound = els.sound.checked;
+    syncInputs();
+    saveSettings();
+    if (state === "idle") renderIdle();
+  }
+
+  document.querySelectorAll(".stepper button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const t = btn.dataset.target;
+      const d = Number(btn.dataset.delta);
+      els[t].value = Number(els[t].value || 0) + d;
+      readInputs();
+    });
+  });
+  [els.hold, els.rest, els.sets].forEach(inp => inp.addEventListener("change", readInputs));
+  [els.loop, els.sound].forEach(inp => inp.addEventListener("change", readInputs));
+
+  // ---------- Audio (Web Audio API — no files needed) ----------
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function beep(freq, durMs, volume = 0.5, type = "sine", when = 0) {
+    if (!settings.sound || !audioCtx) return;
+    const t0 = audioCtx.currentTime + when;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + durMs / 1000 + 0.05);
+  }
+  const sounds = {
+    tick:      () => beep(880, 120, 0.35),                 // 3-2-1 countdown
+    holdStart: () => { beep(660, 150, 0.5); beep(990, 250, 0.5, "sine", 0.16); }, // rising = go/stretch
+    restStart: () => { beep(990, 150, 0.5); beep(660, 250, 0.5, "sine", 0.16); }, // falling = relax
+    done:      () => { beep(784, 150, 0.5); beep(988, 150, 0.5, "sine", 0.18); beep(1319, 400, 0.5, "sine", 0.36); },
+  };
+
+  // ---------- Wake Lock (keep phone screen on) ----------
+  let wakeLock = null;
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
+    } catch (_) {}
+  }
+  function releaseWakeLock() {
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state === "running") requestWakeLock();
+  });
+
+  // ---------- Timer state machine ----------
+  // Phases: ready (3s lead-in) -> hold -> rest -> hold ... -> done
+  let state = "idle";          // idle | running | paused | done
+  let phase = "ready";         // ready | hold | rest
+  let currentSet = 1;
+  let phaseEndsAt = 0;         // ms timestamp when current phase ends
+  let phaseDurMs = 0;
+  let pausedRemaining = 0;
+  let lastWholeSecond = null;
+  let intervalId = null;
+  const READY_SECONDS = 3;
+  const TICK_MS = 100; // setInterval keeps running (throttled) in background tabs, unlike rAF
+
+  function setBodyPhase(p) {
+    document.body.classList.remove("phase-ready", "phase-rest", "phase-done");
+    if (p === "ready") document.body.classList.add("phase-ready");
+    if (p === "rest") document.body.classList.add("phase-rest");
+    if (p === "done") document.body.classList.add("phase-done");
+  }
+
+  function phaseSeconds(p) {
+    if (p === "ready") return READY_SECONDS;
+    if (p === "hold") return settings.hold;
+    return settings.rest;
+  }
+
+  function startPhase(p, baseTime) {
+    phase = p;
+    const secs = phaseSeconds(p);
+    phaseDurMs = secs * 1000;
+    phaseEndsAt = (baseTime ?? performance.now()) + phaseDurMs;
+    lastWholeSecond = secs;
+    setBodyPhase(p);
+    els.phaseLabel.textContent = p === "ready" ? "Get Ready" : p === "hold" ? "Hold" : "Rest";
+    els.timeLeft.textContent = secs;
+    updateSetInfo();
+  }
+
+  function updateSetInfo() {
+    els.setInfo.textContent = settings.loop
+      ? "Set " + currentSet + " · looping"
+      : "Set " + currentSet + " of " + settings.sets;
+  }
+
+  function nextPhase() {
+    // chain the new phase from the exact end of the previous one, so time
+    // spent throttled in a background tab never stretches the total duration
+    const base = phaseEndsAt;
+    if (phase === "ready") {
+      sounds.holdStart();
+      startPhase("hold", base);
+    } else if (phase === "hold") {
+      const isLastSet = !settings.loop && currentSet >= settings.sets;
+      if (isLastSet) { finish(); return; }
+      if (settings.rest > 0) {
+        sounds.restStart();
+        startPhase("rest", base);
+      } else {
+        currentSet++;
+        sounds.holdStart();
+        startPhase("hold", base);
+      }
+    } else { // rest
+      currentSet++;
+      sounds.holdStart();
+      startPhase("hold", base);
+    }
+  }
+
+  function finish() {
+    state = "done";
+    phase = "done";
+    clearInterval(intervalId);
+    releaseWakeLock();
+    sounds.done();
+    setBodyPhase("done");
+    els.phaseLabel.textContent = "Done";
+    els.timeLeft.textContent = "🎉";
+    els.setInfo.textContent = (settings.loop ? currentSet : settings.sets) + " sets complete";
+    els.ringFg.style.strokeDashoffset = 0;
+    els.btnMain.textContent = "AGAIN";
+    els.btnMain.classList.remove("running");
+    document.body.classList.remove("compact");
+  }
+
+  function tickLoop() {
+    if (state !== "running") return;
+    const now = performance.now();
+
+    // catch up across any phases that fully elapsed while the tab was throttled
+    while (state === "running" && phaseEndsAt <= now) nextPhase();
+    if (state !== "running") return;
+
+    const remaining = phaseEndsAt - now;
+    const wholeSec = Math.ceil(remaining / 1000);
+    if (wholeSec !== lastWholeSecond) {
+      lastWholeSecond = wholeSec;
+      // countdown ticks in the last 3 seconds of a phase
+      if (wholeSec <= 3 && wholeSec >= 1 && phaseSeconds(phase) > 3) sounds.tick();
+      if (phase === "ready" && wholeSec <= READY_SECONDS && wholeSec >= 1) sounds.tick();
+    }
+
+    els.timeLeft.textContent = wholeSec;
+    els.ringFg.style.strokeDashoffset = RING_LEN * (1 - remaining / phaseDurMs);
+  }
+
+  function startLoop() {
+    clearInterval(intervalId);
+    intervalId = setInterval(tickLoop, TICK_MS);
+  }
+
+  // ---------- Controls ----------
+  function start() {
+    ensureAudio();
+    readInputs();
+    state = "running";
+    currentSet = 1;
+    startPhase("ready");
+    sounds.tick();
+    els.btnMain.textContent = "PAUSE";
+    els.btnMain.classList.add("running");
+    document.body.classList.add("compact");
+    requestWakeLock();
+    startLoop();
+  }
+
+  function pause() {
+    state = "paused";
+    pausedRemaining = phaseEndsAt - performance.now();
+    clearInterval(intervalId);
+    releaseWakeLock();
+    els.btnMain.textContent = "RESUME";
+    els.phaseLabel.textContent = "Paused";
+  }
+
+  function resume() {
+    ensureAudio();
+    state = "running";
+    phaseEndsAt = performance.now() + pausedRemaining;
+    els.btnMain.textContent = "PAUSE";
+    els.phaseLabel.textContent = phase === "ready" ? "Get Ready" : phase === "hold" ? "Hold" : "Rest";
+    requestWakeLock();
+    startLoop();
+  }
+
+  function reset() {
+    state = "idle";
+    clearInterval(intervalId);
+    releaseWakeLock();
+    document.body.classList.remove("compact");
+    renderIdle();
+  }
+
+  function renderIdle() {
+    setBodyPhase("idle");
+    els.phaseLabel.textContent = "Ready";
+    els.timeLeft.textContent = settings.hold;
+    els.setInfo.textContent = settings.loop ? "Looping until stopped" : settings.sets + (settings.sets === 1 ? " set" : " sets");
+    els.ringFg.style.strokeDashoffset = 0;
+    els.btnMain.textContent = "START";
+    els.btnMain.classList.remove("running");
+  }
+
+  els.btnMain.addEventListener("click", () => {
+    if (state === "idle" || state === "done") start();
+    else if (state === "running") pause();
+    else if (state === "paused") resume();
+  });
+  els.btnReset.addEventListener("click", reset);
+
+  renderIdle();
+})();
+</script>
+</body>
+</html>
